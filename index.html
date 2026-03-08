@@ -374,7 +374,7 @@
 // ════════════════════════════════════════════════════════
 //  ⚙️  KONFIGURACJA — wklej tu URL z Google Apps Script
 // ════════════════════════════════════════════════════════
-const API_URL = 'hhttps://script.google.com/macros/s/AKfycbyRJNTq_7wHaDS6TTMmHYXuTlvGAoXuusHU_PGvgGRNnfNwj4Dnct96cj3iIg4ueTCq/exec';
+const API_URL = 'https://script.google.com/macros/s/AKfycbzLPJw2pHhzNynIpjCAmbgk-eEDnTQhBLUoL_Ts9lqh5WgfQzBumRw_9DqZV0fL6Q7N/exec';
 // Przykład: 'https://script.google.com/macros/s/AKfycby.../exec'
 // ════════════════════════════════════════════════════════
 
@@ -428,12 +428,13 @@ async function apiFetch(params) {
   return r.json();
 }
 
+// Wszystko przez GET — brak problemów z CORS
 async function apiPost(body) {
   if (!API_URL) { toast('Brak adresu API — uzupełnij API_URL w pliku index.html', true); return null; }
-  const r = await fetch(API_URL, {
-    method: 'POST',
-    body: JSON.stringify(body),
-  });
+  const params = {};
+  Object.entries(body).forEach(([k,v]) => { if (v !== undefined && v !== null) params[k] = v; });
+  const url = API_URL + '?' + new URLSearchParams(params);
+  const r = await fetch(url);
   return r.json();
 }
 
@@ -443,7 +444,7 @@ async function fetchWeek() {
   const sun = new Date(mon); sun.setDate(mon.getDate() + 6);
   showLoading(true);
   try {
-    const data = await apiFetch({ date_from: toISO(mon), date_to: toISO(sun) });
+    const data = await apiFetch({ action: 'list', date_from: toISO(mon), date_to: toISO(sun) });
     if (data && !data.error) reservations = data;
   } catch(e) {
     toast('Błąd połączenia z bazą danych', true);
@@ -601,7 +602,7 @@ document.getElementById('modalSubmit').addEventListener('click', async () => {
 
   try {
     const data = await apiPost({
-      action: 'create',
+      action:    'create',
       computer:  selPC,
       user_name: name,
       note,
