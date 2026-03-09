@@ -374,7 +374,7 @@
 // ════════════════════════════════════════════════════════
 //  ⚙️  KONFIGURACJA — wklej tu URL z Google Apps Script
 // ════════════════════════════════════════════════════════
-const API_URL = 'https://script.google.com/macros/s/AKfycbzLPJw2pHhzNynIpjCAmbgk-eEDnTQhBLUoL_Ts9lqh5WgfQzBumRw_9DqZV0fL6Q7N/exec';
+const API_URL = 'https://script.google.com/macros/s/AKfycbz5ky7jxp6niGgqx9x2kdpCknqvZdDDCiT684KZS9m8pnjYMnC0CBboOAmorywD2ZQE/exec';
 // Przykład: 'https://script.google.com/macros/s/AKfycby.../exec'
 // ════════════════════════════════════════════════════════
 
@@ -421,21 +421,48 @@ function isPast(d, hour) {
 }
 
 // ── API calls ────────────────────────────────────────────
-async function apiFetch(params) {
-  if (!API_URL) { toast('Brak adresu API — uzupełnij API_URL w pliku index.html', true); return null; }
-  const url = API_URL + '?' + new URLSearchParams(params);
-  const r = await fetch(url);
-  return r.json();
+// ── API — JSONP (omija CORS w każdej przeglądarce) ───────
+function jsonp(params) {
+  return new Promise((resolve, reject) => {
+    if (!API_URL) {
+      toast('Brak adresu API — uzupełnij API_URL w pliku index.html', true);
+      return reject(new Error('Brak API_URL'));
+    }
+    const cbName = 'lr_cb_' + Date.now() + '_' + Math.random().toString(36).slice(2);
+    const script = document.createElement('script');
+
+    window[cbName] = (data) => {
+      delete window[cbName];
+      script.remove();
+      resolve(data);
+    };
+    script.onerror = () => {
+      delete window[cbName];
+      script.remove();
+      reject(new Error('Błąd połączenia z serwerem'));
+    };
+
+    params.callback = cbName;
+    script.src = API_URL + '?' + new URLSearchParams(params);
+    document.head.appendChild(script);
+
+    // timeout 10s
+    setTimeout(() => {
+      if (window[cbName]) {
+        delete window[cbName];
+        script.remove();
+        reject(new Error('Timeout — serwer nie odpowiada'));
+      }
+    }, 10000);
+  });
 }
 
-// Wszystko przez GET — brak problemów z CORS
+async function apiFetch(params) {
+  return jsonp(params);
+}
+
 async function apiPost(body) {
-  if (!API_URL) { toast('Brak adresu API — uzupełnij API_URL w pliku index.html', true); return null; }
-  const params = {};
-  Object.entries(body).forEach(([k,v]) => { if (v !== undefined && v !== null) params[k] = v; });
-  const url = API_URL + '?' + new URLSearchParams(params);
-  const r = await fetch(url);
-  return r.json();
+  return jsonp(body);
 }
 
 // ── Fetch week ───────────────────────────────────────────
@@ -446,8 +473,9 @@ async function fetchWeek() {
   try {
     const data = await apiFetch({ action: 'list', date_from: toISO(mon), date_to: toISO(sun) });
     if (data && !data.error) reservations = data;
+    else if (data && data.error) toast('Błąd: ' + data.error, true);
   } catch(e) {
-    toast('Błąd połączenia z bazą danych', true);
+    toast(e.message || 'Błąd połączenia', true);
   } finally {
     showLoading(false);
     renderGrid();
